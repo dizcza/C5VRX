@@ -293,6 +293,11 @@ void menu_dac_step(void);
 void status_screen(const char *title, const char *line1, const char *line2, int percent);
 void status_screen_end(void);
 bool menu_status_active(void);
+/* DAC mute (transport.c): the six DAC pads leave PARLIO TX for a constant
+ * low level, so the display shows its own no-signal page instead of the
+ * demodulated noise. RX, BitScrambler and TX keep running; instant both ways. */
+void transport_dac_mute(bool mute);
+bool transport_dac_muted(void);
 
 /* ---- profile.c ---- */
 #include "afc.h"

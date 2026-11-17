@@ -12,6 +12,10 @@
 #include "driver/parlio_rx.h"
 #include "driver/parlio_tx.h"
 #include "esp_attr.h"
+#include "driver/gpio.h"
+#include "esp_rom_gpio.h"
+#include "soc/gpio_sig_map.h"
+#include "hal/parlio_periph.h"
 #include "esp_cache.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
@@ -189,6 +193,23 @@ static esp_err_t prepare_tx(void)
            experimental_clock_d10(), cfg.clk_out_gpio_num,
            experimental_clock_d10() ? 40000000u : 0u, cfg.data_gpio_nums[2]);
     return enable_tx();
+}
+
+static bool s_dac_muted;
+bool transport_dac_muted(void) { return s_dac_muted; }
+void transport_dac_mute(bool mute)
+{
+    if (mute == s_dac_muted) return;
+    for (unsigned k = 0; k < 6u; ++k) {
+        const int pin = (k == 2u && experimental_clock_d10()) ? 7 : s_dac_gpio[k];
+        if (mute) {
+            gpio_set_level(pin, 0);
+            esp_rom_gpio_connect_out_signal(pin, SIG_GPIO_OUT_IDX, false, false);
+        } else {
+            esp_rom_gpio_connect_out_signal(pin, soc_parlio_signals[0].tx_units[0].data_sigs[k], false, false);
+        }
+    }
+    s_dac_muted = mute;
 }
 
 static esp_err_t start_rx(void)

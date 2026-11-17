@@ -1,5 +1,22 @@
 # C5VRX-5 findings
 
+## DAC mute without video (operator, 2026-11-17)
+
+With no VTX the live path sends demodulated noise and the AV display
+flickered on it. After 2 s without video (`s_last_video_us`, confirmed sync)
+the six DAC pads now leave PARLIO TX for a constant low GPIO level
+(`transport_dac_mute`); the display shows its own no-signal state. RX, the
+BitScrambler and TX keep running, so detection, AFC, gain and AUTOSCAN carry
+on; video seen for 0.5 s without a 0.3 s gap reconnects the pads at once
+(no halted restart, no guard). Menu, status screens and the splash always
+unmute. Console `i` toggles it (not saved, every boot ON). A snowy picture
+with sync keeps updating the video timestamp, so the range edge is never
+muted by design; that is unmeasured in the field. A first version drew a NO
+SIGNAL page on the menu raster instead; it was dropped (operator: a drawn
+page costs the display battery), and the menu raster path stops RX with TX,
+so video detection froze under it. Board: muted 2 s after the HackRF
+stopped, unmuted on its return (98.9 % syncs), unmuted for the menu.
+
 ## 2.4 GHz analog video, experimental (board + HackRF, 2026-11-17)
 
 The ESP32-C5 is dual-band and the MODEM_DIAG Q4/I4 -> PARLIO RX40 ->

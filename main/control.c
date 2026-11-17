@@ -395,6 +395,7 @@ static bool search_settle(search_ctx_t *x, uint16_t best_mhz, int best_off)
 }
 
 #define AUTO_SCAN_LOSS_US INT64_C(3000000)
+static bool s_mute_enabled = true;      /* console i: DAC mute without video; not saved, every boot ON */
 extern volatile const char *s_boot_stage;   /* main.c */
 static bool s_auto_scan = true;        /* console a; not saved: every boot ON */
 static bool s_auto_suspended;           /* cancelled: until video is seen again */
@@ -628,6 +629,10 @@ static void command(int c, unsigned *menu_idle)
     case 'c': rf_next_channel(); after_retune(); break;
     case 'b': rf_next_band(); after_retune(); break;
     case 's': s_auto_suspended = false; scan_run(false); break;
+    case 'i':
+        s_mute_enabled = !s_mute_enabled;
+        printf("DAC_MUTE %s (the DAC output is held low after 2 s without video)\n", s_mute_enabled ? "ON" : "OFF");
+        break;
     case 'a':
         s_auto_scan = !s_auto_scan;
         s_auto_suspended = false;
@@ -806,6 +811,34 @@ static void control_task(void *arg)
             s_cfo_khz = 0;
             afc2_ctrl_invalidate(&afc);
             settle = own_write ? 2u : RETUNE_SETTLE_TICKS;
+        }
+        /* DAC mute on no signal (operator 2026-11-17: the AV display
+         * flickered on the demodulated noise; a drawn NO SIGNAL page costs
+         * the display's battery): after 2 s without video the DAC pads are
+         * held low, so the display shows its own no-signal state. RX and the
+         * whole transport keep running; video seen for 0.5 s without a
+         * 0.3 s gap unmutes at once. Weak video with sync keeps updating
+         * s_last_video_us, so a snowy picture at the range edge is never
+         * muted; only an absent one. Menu, status and splash always unmute. */
+        {
+            static int64_t ready_us, run_us;
+            const int64_t now_us = esp_timer_get_time();
+            if (!ready_us && strcmp((const char *)s_boot_stage, "ready") == 0) ready_us = now_us;
+            const int64_t video_us = s_last_video_us;
+            const bool recent = video_us && now_us - video_us < 300000;
+            if (!recent) run_us = 0;
+            else if (!run_us) run_us = now_us;
+            const bool owner_free = !s_menu_active && !menu_status_active() && !menu_splash_active();
+            if (transport_dac_muted()) {
+                if (!s_mute_enabled || !owner_free || (run_us && now_us - run_us >= 500000)) {
+                    transport_dac_mute(false);
+                    printf("DAC_MUTE off (%s)\n", !owner_free ? "menu" : !s_mute_enabled ? "disabled" : "video");
+                }
+            } else if (s_mute_enabled && ready_us && owner_free && !recent &&
+                       now_us - (video_us > ready_us ? video_us : ready_us) > 2000000) {
+                transport_dac_mute(true);
+                printf("DAC_MUTE on (no video for 2 s on %s %u MHz)\n", rf_channel()->name, rf_frequency_mhz());
+            }
         }
         /* AUTOSCAN: no video for 3 s (counted from boot ready, the last
          * video and the last search) starts a search; a cancel waits for
