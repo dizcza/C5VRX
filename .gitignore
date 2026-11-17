@@ -34,3 +34,7 @@ research/data/board_*
 # Low-C/N research keeps its compressed trace and reproducible assembly.
 research/data/p64_lowcn*/trials.jsonl
 research/data/p64_lowcn*/*.bs
+
+# build-time secrets (Wi-Fi, server tokens) live outside the repository; never commit a copy
+firmware.env
+*.secrets.env
