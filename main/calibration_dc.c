@@ -329,7 +329,7 @@ static void dco_preset_fill(void)
 {
     memset(s_dco_preset, 0, sizeof(s_dco_preset));
     const int cls = dco_preset_class_of(s_dco_serving);
-    if (!DCO_PRESET_BOARDS || cls < 0 || s_dco.lo != DCO_PRESET_LO || s_dco.hi != DCO_PRESET_HI ||
+    if (!DCO_PRESET_BOARDS || cls < 0 || !s_dco.band5 || s_dco.lo != DCO_PRESET_LO || s_dco.hi != DCO_PRESET_HI ||
         s_dco.iq_scale_sel != DCO_PRESET_IQ_SCALE || DCO_VERSION != DCO_PRESET_VERSION)
         return;
     unsigned n = 0;

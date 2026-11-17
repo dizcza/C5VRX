@@ -200,7 +200,7 @@ void menu_render(void)
         .cursor = s_menu_cursor, .cal_sub = s_cal_sub,
         .channel = ch->name, .freq_mhz = ch->freq_mhz,
         .band = index / 8u, .channel_in_band = index % 8u, .band_name = rf_band_name(index / 8u),
-        .band_letters = "RABEFL", .band_count = FPV_BANDS,
+        .band_letters = "RABEFLG", .band_count = FPV_BANDS,
         /* VIDEO = confirmed sync just now; it used to read the AFC lock, so
          * a picture without lock showed SEARCH (operator, 2026-10-26). */
         .signal = s_signal_strength, .afc_locked = s_afc_locked, .afc_off = !s_afc_enabled,

@@ -43,10 +43,10 @@ typedef struct {
     /* Tuning. */
     const char *channel;            /* "R1" */
     unsigned freq_mhz;
-    unsigned band;                  /* 0..5, the order of band_letters */
+    unsigned band;                  /* 0..6, the order of band_letters */
     unsigned channel_in_band;       /* 0..7 */
     const char *band_name;          /* "RACEBAND R" */
-    const char *band_letters;       /* one letter per band, "RABEFL" */
+    const char *band_letters;       /* one letter per band, "RABEFLG" */
     unsigned band_count;
     /* Link. */
     int signal;                     /* 0..100 */

@@ -65,7 +65,11 @@ void rf_reroute_lane(unsigned lane);   /* live, GPIO matrix only (STRONG LANE) *
 const char *rf_lane_name(unsigned lane);
 
 typedef struct { const char *name; uint16_t freq_mhz; } fpv_channel_t;
-enum { FPV_BAND_R, FPV_BAND_A, FPV_BAND_B, FPV_BAND_E, FPV_BAND_F, FPV_BAND_L, FPV_BANDS };
+/* FPV_BAND_G: 2.4 GHz analog video (experimental, 2026-11-17): the C5 is a
+ * dual-band part; the same MODEM_DIAG IQ path runs after a 2.4 GHz channel
+ * setup. Not characterised: the gain table, DC tables, RX_LEVEL dBm scale
+ * and the analog filter references were all measured at 5 GHz. */
+enum { FPV_BAND_R, FPV_BAND_A, FPV_BAND_B, FPV_BAND_E, FPV_BAND_F, FPV_BAND_L, FPV_BAND_G, FPV_BANDS };
 #define FPV_CHANNELS (FPV_BANDS * 8u)
 const fpv_channel_t *rf_channel(void);
 size_t rf_channel_index(void);
@@ -80,6 +84,15 @@ esp_err_t rf_tune_mhz(uint16_t mhz);
 bool rf_channel_custom(void);
 #define RF_SWEEP_MIN_MHZ 5180u
 #define RF_SWEEP_MAX_MHZ 5945u
+/* 2.4 GHz: Wi-Fi centres 2412..2472 MHz, off-grid by phy_set_freq. */
+#define RF_SWEEP_2G_MIN_MHZ 2330u
+#define RF_SWEEP_2G_MAX_MHZ 2550u
+static inline bool rf_freq_is_2g(uint16_t mhz) { return mhz < 3000u; }
+static inline bool rf_freq_tunable(uint16_t mhz)
+{
+    return (mhz >= RF_SWEEP_2G_MIN_MHZ && mhz <= RF_SWEEP_2G_MAX_MHZ) ||
+           (mhz >= RF_SWEEP_MIN_MHZ && mhz <= RF_SWEEP_MAX_MHZ);
+}
 void rf_next_band(void);
 void rf_next_channel(void);
 uint16_t rf_frequency_mhz(void);
@@ -87,6 +100,11 @@ uint16_t rf_frequency_mhz(void);
  * above that (tuned with phy_set_freq) and are not characterised. */
 #define RF_SPEC_MIN_MHZ 5180u
 #define RF_SPEC_MAX_MHZ 5885u
-static inline bool rf_freq_in_spec(uint16_t mhz) { return mhz >= RF_SPEC_MIN_MHZ && mhz <= RF_SPEC_MAX_MHZ; }
+#define RF_SPEC_2G_MIN_MHZ 2412u
+#define RF_SPEC_2G_MAX_MHZ 2484u
+static inline bool rf_freq_in_spec(uint16_t mhz)
+{
+    return (mhz >= RF_SPEC_MIN_MHZ && mhz <= RF_SPEC_MAX_MHZ) || (mhz >= RF_SPEC_2G_MIN_MHZ && mhz <= RF_SPEC_2G_MAX_MHZ);
+}
 int rf_offset_khz(void);
 void rf_set_offset_khz(int offset_khz);

@@ -244,12 +244,15 @@ static analog_video_t channel_confidence(uint8_t scan_gain, uint8_t max_gain, in
 
 /* Search (2026-11-14, operator request). One cycle has three phases, each
  * ending as soon as a phase finds video:
- *   A  every known VTX frequency: the 48-channel table plus the Lowrace L
- *      band (5333..5613 MHz, 40 MHz apart; the C5VRX L band is 5362..5621);
- *   B  the tunable edges outside every known channel (RF_SWEEP_MIN_MHZ up to
- *      the lowest known one, the highest known one up to RF_SWEEP_MAX_MHZ),
- *      every SEARCH_STEP_MHZ;
- *   C  the whole span between, every SEARCH_STEP_MHZ.
+ *   A  every known VTX frequency: the channel table (5 GHz bands and the
+ *      experimental 2.4 GHz band G) plus the Lowrace L band (5333..5613 MHz,
+ *      40 MHz apart; the C5VRX L band is 5362..5621) and the 4-channel
+ *      2.4 GHz set (2414/2432/2450/2468);
+ *   B  the tunable edges outside every known channel, per band (the sweep
+ *      limit up to the lowest known one, the highest known one up to the
+ *      limit), every SEARCH_STEP_MHZ;
+ *   C  the whole span between, per band, every SEARCH_STEP_MHZ.
+ * Lists are ascending, so a phase switches the Wi-Fi band at most once.
  * A found carrier is refined to 1 MHz with the offset estimate (the
  * filter passes a VTX several MHz off tune; board: still qualifies 7 MHz
  * off; sign checked on the board, both directions probed anyway), snapped
@@ -259,7 +262,8 @@ static analog_video_t channel_confidence(uint8_t scan_gain, uint8_t max_gain, in
 #define SEARCH_STEP_MHZ 8u
 #define SEARCH_SNAP_MHZ 3
 static const uint16_t s_lowrace[8] = {5333, 5373, 5413, 5453, 5493, 5533, 5573, 5613};
-#define SEARCH_KNOWN_MAX (FPV_CHANNELS + 8u)
+static const uint16_t s_g4ch[4] = {2414, 2432, 2450, 2468};
+#define SEARCH_KNOWN_MAX (FPV_CHANNELS + 8u + 4u)
 
 static bool s_scan_button_armed;
 static char s_scan_phase_ch = ' ';
@@ -287,7 +291,7 @@ typedef struct {
 
 static bool search_tune(search_ctx_t *x, uint16_t mhz)
 {
-    if (mhz < RF_SWEEP_MIN_MHZ || mhz > RF_SWEEP_MAX_MHZ) return false;
+    if (!rf_freq_tunable(mhz)) return false;
     const int64_t t0 = esp_timer_get_time();
     if (rf_tune_mhz(mhz) != ESP_OK) return false;
     const uint32_t us = (uint32_t)(esp_timer_get_time() - t0);
@@ -409,20 +413,30 @@ static void scan_run(bool automatic)
                       .home_mhz = automatic ? rf_frequency_mhz() : 0u};
 
     /* Phase lists (static: the control stack is reserved and small). */
-    static uint16_t known[SEARCH_KNOWN_MAX], edges[64], span[128];
+    static uint16_t known[SEARCH_KNOWN_MAX], edges[96], span[128];
     unsigned nk = 0, ne = 0, ns = 0;
     for (size_t i = 0; i < FPV_CHANNELS; ++i) known[nk++] = rf_channel_freq(i);
     for (unsigned i = 0; i < 8u; ++i) known[nk++] = s_lowrace[i];
+    for (unsigned i = 0; i < 4u; ++i) known[nk++] = s_g4ch[i];
     qsort(known, nk, sizeof(known[0]), cmp_u16);
     unsigned u = 0;
     for (unsigned i = 0; i < nk; ++i)
-        if (known[i] >= RF_SWEEP_MIN_MHZ && known[i] <= RF_SWEEP_MAX_MHZ && (u == 0 || known[i] != known[u - 1]))
-            known[u++] = known[i];
+        if (rf_freq_tunable(known[i]) && (u == 0 || known[i] != known[u - 1])) known[u++] = known[i];
     nk = u;
+    /* edges and span per band, ascending: 2.4 GHz, then 5 GHz */
+    static const struct { uint16_t min, max; } bands[2] = {{RF_SWEEP_2G_MIN_MHZ, RF_SWEEP_2G_MAX_MHZ},
+                                                           {RF_SWEEP_MIN_MHZ, RF_SWEEP_MAX_MHZ}};
+    for (unsigned b = 0; b < 2u; ++b) {
+        uint16_t lo = 0, hi = 0;
+        for (unsigned i = 0; i < nk; ++i)
+            if (known[i] >= bands[b].min && known[i] <= bands[b].max) { if (!lo) lo = known[i]; hi = known[i]; }
+        if (!lo) continue;
+        for (unsigned f = bands[b].min; f + SEARCH_STEP_MHZ / 2u < lo && ne < 96u; f += SEARCH_STEP_MHZ) edges[ne++] = (uint16_t)f;
+        for (unsigned f = hi + SEARCH_STEP_MHZ; f <= bands[b].max && ne < 96u; f += SEARCH_STEP_MHZ) edges[ne++] = (uint16_t)f;
+        for (unsigned f = lo + SEARCH_STEP_MHZ / 2u; f < hi && ns < 128u; f += SEARCH_STEP_MHZ) span[ns++] = (uint16_t)f;
+    }
+    qsort(edges, ne, sizeof(edges[0]), cmp_u16);
     const uint16_t lo = known[0], hi = known[nk - 1];
-    for (unsigned f = RF_SWEEP_MIN_MHZ; f + SEARCH_STEP_MHZ / 2u < lo && ne < 64u; f += SEARCH_STEP_MHZ) edges[ne++] = (uint16_t)f;
-    for (unsigned f = hi + SEARCH_STEP_MHZ; f <= RF_SWEEP_MAX_MHZ && ne < 64u; f += SEARCH_STEP_MHZ) edges[ne++] = (uint16_t)f;
-    for (unsigned f = lo + SEARCH_STEP_MHZ / 2u; f < hi && ns < 128u; f += SEARCH_STEP_MHZ) span[ns++] = (uint16_t)f;
 
     s_scan_active = true;
     s_scan_progress = 0;

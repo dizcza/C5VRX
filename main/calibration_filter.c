@@ -150,6 +150,7 @@ static bool find_quiet_channel(size_t original)
         size_t ch = (original + FPV_CHANNELS / 2 + k) % FPV_CHANNELS;
         if (ch == original) continue;
         if (abs((int)rf_channel_freq(ch) - (int)s_original_mhz) < 40) continue;
+        if (rf_freq_is_2g(rf_channel_freq(ch)) != rf_freq_is_2g(s_original_mhz)) continue;   /* same band */
         if (rf_set_channel(ch) != ESP_OK) continue;
         receiver_set_gain(rf_gain_table()->max_index);
         vTaskDelay(pdMS_TO_TICKS(50));

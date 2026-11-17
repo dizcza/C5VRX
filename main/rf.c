@@ -355,7 +355,7 @@ esp_err_t rf_start(void)
         .ghz_5g = WIFI_PROTOCOL_11A | WIFI_PROTOCOL_11N,
     };
     if ((err = esp_wifi_set_protocols(WIFI_IF_STA, &protocols)) != ESP_OK) return err;
-    wifi_bandwidths_t bandwidths = {.ghz_2g = WIFI_BW20, .ghz_5g = WIFI_BW40};
+    wifi_bandwidths_t bandwidths = {.ghz_2g = WIFI_BW40, .ghz_5g = WIFI_BW40};   /* 2G as 5G: wide filter branch */
     if ((err = esp_wifi_set_bandwidths(WIFI_IF_STA, &bandwidths)) != ESP_OK) return err;
     if ((err = esp_wifi_set_channel(173, WIFI_SECOND_CHAN_NONE)) != ESP_OK) return err;
     /* Promiscuous RX keeps the receive path alive; a zero filter keeps the
@@ -434,6 +434,7 @@ uint32_t rf_table_generation(void) { return s_table_generation; }
  * the mode first; a filter that changes the mode repeats the setup. */
 static esp_err_t channel_setup(uint16_t mhz);
 static bool s_setup_valid, s_setup_bw20;
+static bool s_band_2g;    /* the Wi-Fi band mode last selected by channel_setup */
 static uint16_t s_freq;   /* tentative: defined with the channel table below */
 static int s_offset_khz;
 
@@ -481,9 +482,12 @@ static const fpv_channel_t s_channels[FPV_BANDS][8] = {
                     {"F5", 5820}, {"F6", 5840}, {"F7", 5860}, {"F8", 5880}},
     [FPV_BAND_L] = {{"L1", 5362}, {"L2", 5399}, {"L3", 5436}, {"L4", 5473},
                     {"L5", 5510}, {"L6", 5547}, {"L7", 5584}, {"L8", 5621}},
+    /* 2.4 GHz analog, the common 8-channel set (ascending; VTX labels vary). */
+    [FPV_BAND_G] = {{"G1", 2370}, {"G2", 2390}, {"G3", 2410}, {"G4", 2430},
+                    {"G5", 2450}, {"G6", 2470}, {"G7", 2490}, {"G8", 2510}},
 };
 static const char *const s_band_names[FPV_BANDS] = {
-    "RACEBAND R", "BOSCAM A", "BOSCAM B", "BOSCAM E", "FATSHARK F", "LOWBAND L",
+    "RACEBAND R", "BOSCAM A", "BOSCAM B", "BOSCAM E", "FATSHARK F", "LOWBAND L", "2.4 GHZ G",
 };
 static size_t s_index = FPV_BAND_A * 8u;   /* A1, 5865 MHz */
 static uint16_t s_freq = 5865u;
@@ -504,9 +508,9 @@ int rf_offset_khz(void) { return s_offset_khz; }
 /* Public 5 GHz centres. Off-grid FPV channels are first tuned to the
  * nearest one, then moved with phy_set_freq (zerowidth/C5VRX PR #3
  * decoded R8 and tuned E8 this way). */
-#define C5_MIN_MHZ 5180u
-#define C5_MAX_MHZ 5945u
 static const struct { uint8_t channel; uint16_t mhz; } s_centres[] = {
+    {1, 2412}, {2, 2417}, {3, 2422}, {4, 2427}, {5, 2432}, {6, 2437}, {7, 2442},
+    {8, 2447}, {9, 2452}, {10, 2457}, {11, 2462}, {12, 2467}, {13, 2472},
     {36, 5180}, {40, 5200}, {44, 5220}, {48, 5240}, {52, 5260}, {56, 5280},
     {60, 5300}, {64, 5320}, {100, 5500}, {104, 5520}, {108, 5540}, {112, 5560},
     {116, 5580}, {120, 5600}, {124, 5620}, {128, 5640},
@@ -521,11 +525,21 @@ static const struct { uint8_t channel; uint16_t mhz; } s_centres[] = {
 static esp_err_t channel_setup(uint16_t mhz)
 {
     experimental_phy_prepare_restore();
-    phy_wifi_fbw_sel(s_filter.bw20 ? 0u : 1u);
     /* Nearest public centre first; if the regulatory domain refuses it,
      * the next nearest (the low centres were added for the L band and the
      * frequency sweep). */
+    /* The Wi-Fi band follows the frequency (2.4 GHz support, experimental):
+     * the driver only accepts channels of the selected band mode. */
+    const bool g2 = rf_freq_is_2g(mhz);
+    if (g2 != s_band_2g) {
+        esp_err_t e = esp_wifi_set_band_mode(g2 ? WIFI_BAND_MODE_2G_ONLY : WIFI_BAND_MODE_5G_ONLY);
+        if (e != ESP_OK) return e;
+        s_band_2g = g2;
+        printf("RF band %s\n", g2 ? "2.4 GHz" : "5 GHz");
+    }
+    phy_wifi_fbw_sel(s_filter.bw20 ? 0u : 1u);
     bool tried[N_CENTRES] = {0};
+    for (unsigned k = 0; k < N_CENTRES; ++k) tried[k] = rf_freq_is_2g(s_centres[k].mhz) != g2;
     esp_err_t err = ESP_FAIL;
     unsigned best = 0;
     for (unsigned attempt = 0; attempt < N_CENTRES && err != ESP_OK; ++attempt) {
@@ -533,6 +547,7 @@ static esp_err_t channel_setup(uint16_t mhz)
         for (unsigned k = 0; k < N_CENTRES; ++k)
             if (!tried[k] && (pick < 0 || abs((int)mhz - (int)s_centres[k].mhz) < abs((int)mhz - (int)s_centres[pick].mhz)))
                 pick = (int)k;
+        if (pick < 0) break;
         tried[pick] = true;
         best = (unsigned)pick;
         err = esp_wifi_set_channel(s_centres[best].channel, WIFI_SECOND_CHAN_NONE);
@@ -546,7 +561,7 @@ esp_err_t rf_set_channel(size_t index)
 {
     if (index >= FPV_CHANNELS) return ESP_ERR_INVALID_ARG;
     uint16_t mhz = s_channels[index / 8u][index % 8u].freq_mhz;
-    if (mhz < C5_MIN_MHZ || mhz > C5_MAX_MHZ) return ESP_ERR_NOT_SUPPORTED;
+    if (!rf_freq_tunable(mhz)) return ESP_ERR_NOT_SUPPORTED;
     phy_begin();
     esp_err_t err = channel_setup(mhz);
     restore_lock();
@@ -564,7 +579,7 @@ esp_err_t rf_set_channel(size_t index)
 
 esp_err_t rf_tune_mhz(uint16_t mhz)
 {
-    if (mhz < C5_MIN_MHZ || mhz > C5_MAX_MHZ) return ESP_ERR_NOT_SUPPORTED;
+    if (!rf_freq_tunable(mhz)) return ESP_ERR_NOT_SUPPORTED;
     for (size_t i = 0; i < FPV_CHANNELS; ++i)
         if (rf_channel_freq(i) == mhz) return rf_set_channel(i);
     phy_begin();
