@@ -188,7 +188,7 @@ static void after_retune(void)
     profile_channel_changed();   /* another channel may carry another VTX */
     if (s_menu_active) menu_render();
     printf("[CHANNEL] %s %u MHz%s\n", rf_channel()->name, rf_frequency_mhz(),
-           rf_freq_in_spec(rf_frequency_mhz()) ? "" : " (above the documented C5 range, not characterised)");
+           rf_freq_in_spec(rf_frequency_mhz()) ? "" : " (outside the documented C5 channels, not characterised)");
 }
 
 /* ---- Channel scanner -------------------------------------------------------

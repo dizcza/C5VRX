@@ -1,5 +1,42 @@
 # C5VRX-5 findings
 
+## 2.4 GHz analog video, experimental (board + HackRF, 2026-11-17)
+
+The ESP32-C5 is dual-band and the MODEM_DIAG Q4/I4 -> PARLIO RX40 ->
+BitScrambler path does not depend on the band. `channel_setup()` now selects
+`WIFI_BAND_MODE_2G_ONLY` / `5G_ONLY` from the frequency, the nearest Wi-Fi
+centre of that band (2.4 GHz channels 1-13 added) and `phy_set_freq()` for
+off-grid frequencies; band G (2370..2510 MHz, 20 MHz steps) and the 2.4 GHz
+sweep (2330..2550) join SCAN. The source format, rates, ring, lookups, DAC
+cadence and CPU/hardware ownership are unchanged; only the RF channel setup
+differs. Band switches run inside the existing verified channel setup and
+restore (no crash, no re-lock problem over ~40 switches in three SCAN cycles).
+
+Test source: `tools/hackrf_vtx.sh` (hacktv FM composite from a HackRF One,
+deviation 1.0 = 6.7 MHz sync tip to white, pixel rate 13.5 MHz, 16 MS/s,
+test pattern), C5 on the bench. Sync pulses found / expected over 10 s
+(`PICTURE` deltas), LEVEL gain, VGA 20 dB, no amplifier:
+
+| MHz | 2370 | 2390 | 2410 | 2430 | 2450 | 2470 | 2490 | 2510 |
+|---|---|---|---|---|---|---|---|---|
+| sync % | 11 | 4 | 61 | 94 | 98 | 98 | 99 | 93 |
+
+Same source at 5658 MHz (VGA 47; the HackRF is ~20 dB weaker there, and its
+TX amplifier gave no signal at 5.8 GHz): 98 %. 2430-2510 MHz decode like
+5 GHz; below the 2.4 GHz Wi-Fi band (2370/2390, 22-42 MHz under channel 1)
+the C5 does not decode the same signal, 2410 only partly; the cause (tuning
+limit or front-end band edge) is not established. 2430 showed Wi-Fi bursts
+(`GAIN bursts`). SCAN found a PAL source on G5 from G1 in phase A.
+
+Not characterised at 2.4 GHz: the gain table (`GAIN_TABLE_HW` is checked for
+5 GHz only; the 2.4 GHz table tops at G81 and its rows are the generator's
+runtime spans), RX_LEVEL dBm (calibrated at 5 GHz), C/N-AUTO noise
+references (none at 2.4 GHz, so the AFC holds: it read a stable -418 kHz
+residual and did not correct), the scan strength metric (quality 0 on a
+strong 2.4 GHz source) and the analog filter/DC references. The 5 GHz DC
+base map is not applied at 2.4 GHz; the live servo held 0.6 cells. No range
+or sensitivity claim follows from these bench links.
+
 ## Edge window: sync-tip room, U50 default, lanes and DC (2026-11-10, host only)
 
 C5VRX by Twotoz and the C5VRX contributors. Operator question: where can the

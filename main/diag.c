@@ -402,7 +402,7 @@ void diag_report(void)
 
     firmware_print();
     printf("RANGE_DIAG channel=%s freq=%u in_spec=%u%s\n", rf_channel()->name, mhz, rf_freq_in_spec(mhz),
-           rf_freq_in_spec(mhz) ? "" : " WARNING above the documented C5 range (5180-5885 MHz), not characterised");
+           rf_freq_in_spec(mhz) ? "" : " WARNING outside the documented C5 channels (2412-2484, 5180-5885 MHz), not characterised");
     printf("RANGE_DIAG filter requested code=%d skirt=%u bw=%s class=%s applied=%u (read back code=%d skirt=%d) "
            "calibration=%s\n", f.code, f.skirt, f.bw20 ? "BW20" : "BW40", cls, rf_filter_applied(), phy_filter_code(),
            phy_filter_skirt(), calibration_filter_result());
