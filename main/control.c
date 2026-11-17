@@ -2,6 +2,7 @@
  * BOOT button and menu, AFC acquisition, PAL/NTSC detection, signal
  * strength and the channel scanner. Observes completed RX descriptors only. */
 #include "receiver.h"
+#include "sightings.h"
 #define PICTURE_YIELD() taskYIELD()   /* the gain observer shares priority 3 */
 #include "picture_sync.h"
 #include <stdio.h>
@@ -321,6 +322,7 @@ static bool search_phase(search_ctx_t *x, char phase, const uint16_t *list, unsi
         if (scan_cancelled()) { *cancel = true; return false; }
         s_scan_progress = k * 100u / n;
         if (s_menu_active) menu_render();
+        sightings_poll();   /* AUTOSCAN runs for minutes without a signal */
         analog_video_t v;
         int quality = 0;
         if (x->home_mhz && ++x->since_home >= SEARCH_HOME_EVERY) {
@@ -812,6 +814,7 @@ static void control_task(void *arg)
             afc2_ctrl_invalidate(&afc);
             settle = own_write ? 2u : RETUNE_SETTLE_TICKS;
         }
+        sightings_poll();
         /* DAC mute on no signal (operator 2026-11-17: the AV display
          * flickered on the demodulated noise; a drawn NO SIGNAL page costs
          * the display's battery): after 2 s without video the DAC pads are

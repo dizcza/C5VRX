@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 #include "hal/usb_serial_jtag_ll.h"
 #include "oled.h"
+#include "sightings.h"
 #include "rf.h"
 #include "snapshot.h"
 
@@ -56,6 +57,7 @@ static void status(void)
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), firmware_id());
     control_print();
     oled_print();
+    sightings_print();
     receiver_print();
     profile_print();
     calibration_print();
@@ -191,6 +193,7 @@ static void console_task(void *arg)
             case 'S': sense_lab_help(); sense_until = esp_timer_get_time() + 5000000; break;
             case 'T': status(); break;
             case 'K': stack_report(); break;
+            case 'J': sightings_bench_toggle(); break;
             case 'I': snapshot(); break;
             case 'F': filter_request(); break;
             case 'B': filter_request_full(); break;

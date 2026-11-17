@@ -1,5 +1,27 @@
 # C5VRX-5 findings
 
+## Signal sightings log and Wi-Fi upload (operator, 2026-11-17, host build only)
+
+`main/sightings.c` records each received signal (confirmed sync): frequency,
+duration with gaps up to 20 s merged, best C/N (RX_LEVEL), standard. The list
+lives in NVS (`sightings`, 24 entries). After 3 minutes without video it is
+uploaded: the receiver's PHY state (forced gain, AGC off, MAC TX queues
+locked, 11p/filter overrides) cannot associate, so the list and an upload
+flag go to NVS and the chip restarts into an upload boot
+(`sightings_upload_boot()` in `app_main`, before the receiver starts), which
+joins the configured Wi-Fi (two networks tried), POSTs JSON to the
+operator's server and restarts into the receiver. No IQ production is gated
+or paced by it; it only runs after 3 minutes without video. A failed upload
+keeps the list; retries wait 10 more minutes each, up to 6, and a new
+sighting restarts the count. While a USB host is attached (USB-Serial-JTAG
+SOF, i.e. a laptop: bench and HackRF tests) nothing is recorded or sent;
+console `J` overrides that for testing. Secrets (Wi-Fi, URL, token) come
+from the operator's secrets file or environment at configure time
+(`main/CMakeLists.txt`), never from this repository; without them nothing
+is uploaded. The receiver has no clock: each entry carries its age at
+upload, power-off time before an upload is not counted. Not yet run on the
+board.
+
 ## DAC mute without video (operator, 2026-11-17)
 
 With no VTX the live path sends demodulated noise and the AV display

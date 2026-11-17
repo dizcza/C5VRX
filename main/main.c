@@ -1,6 +1,7 @@
 /* C5VRX-5 by Twotoz and the C5VRX contributors: ESP32-C5 analog 5.8 GHz FPV
  * receiver. https://github.com/Twotoz/C5VRX - https://twotoz.github.io/C5VRX/ */
 #include "receiver.h"
+#include "sightings.h"
 #include <fcntl.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -65,6 +66,7 @@ void app_main(void)
      * reachable whatever a later boot step does. */
     console_start();
     firmware_print();   /* first log line names the exact build */
+    sightings_upload_boot();   /* restarts into the receiver when this was an upload boot */
     if(!control_prepare()) {
         s_boot_stage="control_memory";
         printf("CONTROL stack reservation failed; USB status/download remain available\n");
