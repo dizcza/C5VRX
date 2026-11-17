@@ -22,11 +22,31 @@ test pattern), C5 on the bench. Sync pulses found / expected over 10 s
 | sync % | 11 | 4 | 61 | 94 | 98 | 98 | 99 | 93 |
 
 Same source at 5658 MHz (VGA 47; the HackRF is ~20 dB weaker there, and its
-TX amplifier gave no signal at 5.8 GHz): 98 %. 2430-2510 MHz decode like
-5 GHz; below the 2.4 GHz Wi-Fi band (2370/2390, 22-42 MHz under channel 1)
-the C5 does not decode the same signal, 2410 only partly; the cause (tuning
-limit or front-end band edge) is not established. 2430 showed Wi-Fi bursts
-(`GAIN bursts`). SCAN found a PAL source on G5 from G1 in phase A.
+TX amplifier gave no signal at 5.8 GHz): 98 %. SCAN found a PAL source on G5
+from G1 in phase A.
+
+Follow-up the same day (why 2370/2390 failed): a second pass, same VTX
+setting, decoded them (sync % / C/N dB from RX_LEVEL):
+
+| MHz | 2370 | 2390 | 2410 | 2430 | 2450 | 2470 | 2490 | 2510 |
+|---|---|---|---|---|---|---|---|---|
+| sync %, VGA 20 | 88 | 95 | 64 | 43 | 98 | 98 | 98 | 99 |
+| C/N dB | 15.5 | 9.0 | 22.2 | 20.4 | 26.3 | 19.4 | 23.1 | 27.5 |
+| sync %, VGA 35 | 97.5 | 99.6 | | | | | | |
+
+- Tuning is right below channel 1: the AFC's raw porch reads -1.42 MHz on
+  every channel (hacktv's blanking sits 1.44 MHz under its carrier), and with
+  the C5 fixed on G2 a HackRF step from 2390 to 2392 MHz moved it from -0.97
+  to +1.03 MHz. TX 2384..2392 decoded on G2, 2396 and up did not: the
+  receive window is the expected one around 2390.
+- The low end is a level problem: 10-18 dB less C/N at 2370/2390 than at
+  2450-2510 from the same HackRF setting, so at VGA 20 they sit near the
+  decode threshold (the first pass failed there); 15 dB more TX power gives
+  97-100 %. Whether the HackRF output or the C5 front end (matched for
+  2400-2484 MHz) falls off is not separated: that needs a reference
+  receiver or a power meter.
+- 2410/2430 have strong signal but lose syncs to Wi-Fi traffic on channels
+  1-6 (`GAIN bursts`); the 1st/2nd pass difference there follows the traffic.
 
 Not characterised at 2.4 GHz: the gain table (`GAIN_TABLE_HW` is checked for
 5 GHz only; the 2.4 GHz table tops at G81 and its rows are the generator's

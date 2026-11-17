@@ -117,6 +117,9 @@ button.stop { background:#7a2323; border-color:var(--bad); font-weight:700; }
 .grid .lab { color:var(--dim); font-size:13px; align-self:center; }
 input[type=text], input[type=number] { background:#0e1115; color:var(--ink); border:1px solid #3a4756; border-radius:8px; padding:10px; font-size:15px; }
 input[type=range] { width:180px; }
+table.res { border-collapse:collapse; font-size:13.5px; width:100%; }
+table.res th, table.res td { border:1px solid #3a4756; padding:5px 7px; text-align:center; }
+table.res td:first-child { text-align:left; color:var(--dim); }
 #log { font:12.5px/1.5 ui-monospace, monospace; color:var(--dim); white-space:pre; max-height:260px; overflow:auto; }
 .warn { color:var(--warn); }
 </style></head><body><main>
@@ -149,6 +152,21 @@ input[type=range] { width:180px; }
 </div>
 
 <div class="card"><div class="grid" id="grid"></div></div>
+<div class="card">
+  <div class="kv" style="margin-bottom:8px">C5VRX bench results with this source (2026-11-17, docs/FINDINGS.md): sync pulses found / expected over 5-10 s,
+  C5 on the bench, NTSC test pattern, deviation 1.0, LEVEL gain. C/N from the C5's RX_LEVEL (scale calibrated at 5 GHz).</div>
+  <table class="res">
+    <tr><th>MHz</th><th>2370</th><th>2390</th><th>2410</th><th>2430</th><th>2450</th><th>2470</th><th>2490</th><th>2510</th><th>5658</th></tr>
+    <tr><td>sync %, 1st run, gain 20</td><td>11</td><td>4</td><td>61</td><td>94</td><td>98</td><td>98</td><td>99</td><td>93</td><td>98 (gain 47)</td></tr>
+    <tr><td>sync %, 2nd run, gain 20</td><td>88</td><td>95</td><td>64</td><td>43</td><td>98</td><td>98</td><td>98</td><td>99</td><td></td></tr>
+    <tr><td>C/N dB, 2nd run</td><td>15.5</td><td>9.0</td><td>22.2</td><td>20.4</td><td>26.3</td><td>19.4</td><td>23.1</td><td>27.5</td><td>20.7</td></tr>
+    <tr><td>sync %, gain 35</td><td>97.5</td><td>99.6</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  </table>
+  <div class="kv" style="margin-top:8px">2370/2390: the C5 tunes them correctly (porch offset as on every other channel) but receives ~10-18 dB less C/N
+  than at 2450-2510 from the same setting, so at gain 20 they sit near the decode threshold; at gain 35 they decode 97-100 %.
+  2410/2430: strong signal but Wi-Fi traffic (channels 1-6) costs syncs. 5658: the HackRF is ~20 dB weaker at 5.8 GHz.</div>
+</div>
+
 <div class="card"><div id="log"></div></div>
 </main>
 <script>
