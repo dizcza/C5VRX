@@ -105,7 +105,7 @@ static void help(void)
            "  G RX gain LEVEL -> KEEL (KEEL-1) -> RSSI -> MAX -> fixed G78..G24 (models kept across reboots; MAX/fixed: next boot LEVEL),\n"
            "  A live VTX profile switch on/off (continuous matching every 30 s; off = report only),\n"
            "  m decoder U80P64-R1 <-> U85Q (verified restart, saved; video stops briefly),\n"
-           "  I IQ snapshot, o menu open/close, n/x menu next/select, c next channel, b next band, s scan, a autoscan on/off,\n"
+           "  I IQ snapshot, o menu open/close, n/x menu next/select, c next channel, b next band, @NNNN tune MHz, s scan, a autoscan on/off,\n"
            "  v video standard AUTO/NTSC/PAL, f analog filter AUTO/NARROW/NORMAL/WIDE (this boot; calibrated classes),\n"
            "  e close menu (web menu direct controls),\n"
            "  F calibrate current filter; B full RF optimization (ground only; video stops), L bench IQ lane comparison (video stops ~3 s),\n"
@@ -164,7 +164,22 @@ static void console_task(void *arg)
     for (;;) {
         uint8_t c;
         static int64_t sense_until;   /* S waits 5 s for the suite key */
+        static int tune_digits = -1;   /* '@' + four digits: tune that MHz (bench) */
+        static int tune_mhz;
         while (xQueueReceive(s_keys, &c, pdMS_TO_TICKS(100)) == pdTRUE) {
+            if (c == '@') { tune_digits = 0; tune_mhz = 0; continue; }
+            if (tune_digits >= 0) {
+                if (c >= '0' && c <= '9') {
+                    tune_mhz = tune_mhz * 10 + (c - '0');
+                    if (++tune_digits == 4) {
+                        int command = CONSOLE_CMD_TUNE + tune_mhz;
+                        if (s_commands) (void)xQueueSend(s_commands, &command, 0);
+                        tune_digits = -1;
+                    }
+                    continue;
+                }
+                tune_digits = -1;   /* anything else ends the number */
+            }
             if (sense_until && esp_timer_get_time() < sense_until && sense_lab_suite_valid((char)c)) {
                 sense_until = 0;
                 sense_lab_request((char)c);

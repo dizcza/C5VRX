@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "hackrf_vtx.sh")
 
 lock = threading.Lock()
-state = {"proc": None, "params": None, "started": 0.0, "exit": None}
+state = {"proc": None, "params": None, "started": 0.0, "exit": None, "banner": None}
 log = deque(maxlen=60)
 
 
@@ -89,6 +89,7 @@ def status():
             "since_s": time.time() - state["started"] if proc else None,
             "exit": state["exit"],
             "log": list(log)[-25:],
+            "banner": state["banner"],
         }
 
 
@@ -123,6 +124,7 @@ table.res td:first-child { text-align:left; color:var(--dim); }
 #log { font:12.5px/1.5 ui-monospace, monospace; color:var(--dim); white-space:pre; max-height:260px; overflow:auto; }
 .warn { color:var(--warn); }
 </style></head><body><main>
+<div id="banner" style="display:none;font-size:42px;font-weight:800;text-align:center;padding:26px;border-radius:12px;margin-bottom:14px;color:#000"></div>
 <h1><span id="dot" class="dot"></span> HackRF bench VTX <span id="state" class="kv"></span></h1>
 
 <div class="card">
@@ -153,17 +155,18 @@ table.res td:first-child { text-align:left; color:var(--dim); }
 
 <div class="card"><div class="grid" id="grid"></div></div>
 <div class="card">
-  <div class="kv" style="margin-bottom:8px">C5VRX bench results with this source (2026-11-17, docs/FINDINGS.md): sync pulses found / expected over 5-10 s,
-  C5 on the bench, NTSC test pattern, deviation 1.0, LEVEL gain. C/N from the C5's RX_LEVEL (scale calibrated at 5 GHz).</div>
+  <div class="kv" style="margin-bottom:8px">C5VRX bench results with this source (2026-11-17, docs/FINDINGS.md): sync pulses found / expected,
+  C5 on the bench, NTSC test pattern, deviation 1.0, LEVEL gain, HackRF TX gain 20 (5658: 47). C/N from the C5's RX_LEVEL (scale calibrated at 5 GHz).
+  2370/2390: mean of the repeat test (8 visits each, 4 s windows at 2 s and 14 s after tuning; 2370 without the one window where the antenna
+  was touched: 78.6 %, C/N 8.3). Other columns: one 5 s window.</div>
   <table class="res">
     <tr><th>MHz</th><th>2370</th><th>2390</th><th>2410</th><th>2430</th><th>2450</th><th>2470</th><th>2490</th><th>2510</th><th>5658</th></tr>
-    <tr><td>sync %, 1st run, gain 20</td><td>11</td><td>4</td><td>61</td><td>94</td><td>98</td><td>98</td><td>99</td><td>93</td><td>98 (gain 47)</td></tr>
-    <tr><td>sync %, 2nd run, gain 20</td><td>88</td><td>95</td><td>64</td><td>43</td><td>98</td><td>98</td><td>98</td><td>99</td><td></td></tr>
-    <tr><td>C/N dB, 2nd run</td><td>15.5</td><td>9.0</td><td>22.2</td><td>20.4</td><td>26.3</td><td>19.4</td><td>23.1</td><td>27.5</td><td>20.7</td></tr>
-    <tr><td>sync %, gain 35</td><td>97.5</td><td>99.6</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>sync %</td><td>98.3</td><td>96.9</td><td>64</td><td>43</td><td>98</td><td>98</td><td>98</td><td>99</td><td>98</td></tr>
+    <tr><td>C/N dB</td><td>14.1</td><td>15.3</td><td>22.2</td><td>20.4</td><td>26.3</td><td>19.4</td><td>23.1</td><td>27.5</td><td>20.7</td></tr>
+    <tr><td>sync %, TX gain 35</td><td>97.5</td><td>99.6</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
   </table>
-  <div class="kv" style="margin-top:8px">2370/2390: the C5 tunes them correctly (porch offset as on every other channel) but receives ~10-18 dB less C/N
-  than at 2450-2510 from the same setting, so at gain 20 they sit near the decode threshold; at gain 35 they decode 97-100 %.
+  <div class="kv" style="margin-top:8px">2370/2390: tuned correctly (porch offset as on every other channel); 8-13 dB less C/N than at 2450-2510
+  from the same setting, still 96-98 % syncs; a hand on the antenna (8.3 dB) took 2370 to 79 %. At TX gain 35 they decode 97-100 %.
   2410/2430: strong signal but Wi-Fi traffic (channels 1-6) costs syncs. 5658: the HackRF is ~20 dB weaker at 5.8 GHz.</div>
 </div>
 
@@ -216,8 +219,11 @@ async function refresh() {
   const p = d.params;
   $("now").textContent = d.running && p ? p.target + "  " + (p.pal ? "PAL" : "NTSC") + "  dev " + p.dev + "  gain " + p.gain + (p.amp ? " +amp" : "") + "  " + (p.input || "test") : "not transmitting";
   $("log").textContent = d.log.slice().reverse().join("\n");
+  const bn = $("banner");
+  if (d.banner) { bn.style.display = "block"; bn.style.background = d.banner.color || "#ffb443"; bn.innerHTML = d.banner.text; }
+  else bn.style.display = "none";
 }
-mark(); refresh(); setInterval(refresh, 1000);
+mark(); refresh(); setInterval(refresh, 500);
 </script></body></html>
 """
 
@@ -258,6 +264,10 @@ class Handler(BaseHTTPRequestHandler):
                 start(p)
             except (ValueError, OSError) as e:
                 return self._json({"error": str(e)}, 400)
+            return self._json({"ok": True})
+        if self.path == "/api/banner":   # test scripts: a large prompt on the page (text, color), {} clears
+            with lock:
+                state["banner"] = p if p.get("text") else None
             return self._json({"ok": True})
         if self.path == "/api/stop":
             stop()

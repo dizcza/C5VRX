@@ -601,6 +601,12 @@ static void command(int c, unsigned *menu_idle)
         printf("COMMAND %c refused=busy (a calibration or lane test owns the picture; retry when it ends)\n", c);
         return;
     }
+    if (c >= CONSOLE_CMD_TUNE) {
+        const uint16_t mhz = (uint16_t)(c - CONSOLE_CMD_TUNE);
+        if (rf_tune_mhz(mhz) == ESP_OK) after_retune();
+        else printf("TUNE %u MHz refused (tunable 2330-2550, 5180-5945)\n", mhz);
+        return;
+    }
     switch (c) {
     case 'G': receiver_set_gain_mode(receiver_gain_mode_next(receiver_gain_mode()), true); prefs_save(); break;
     /* Decoder P64 -> U85Q -> U50P64: a verified restart behind the shared 5 s guard. */

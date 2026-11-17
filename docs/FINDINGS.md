@@ -47,6 +47,23 @@ setting, decoded them (sync % / C/N dB from RX_LEVEL):
   receiver or a power meter.
 - 2410/2430 have strong signal but lose syncs to Wi-Fi traffic on channels
   1-6 (`GAIN bursts`); the 1st/2nd pass difference there follows the traffic.
+- Repeat test (VTX gain 20, 8 visits each alternating 2390/2370, 4 s
+  windows 2 s and 14 s after tuning): 2390 96.9 % syncs at 15.3 dB C/N on
+  average (94.7-99.2), 2370 98.3 % at 14.1 dB (96.6-99.6) apart from one
+  window at 78.6 % / 8.3 dB while the operator touched the antenna. No
+  first-visit or settling effect; the first pass's 4-11 % did not recur and
+  its C/N was not logged.
+- Finger on the C5 antenna (operator touch test, `@NNNN` tuning, 6 s
+  settle, 6 s windows hands off then touching; HackRF gain 20 at 2.4 GHz,
+  47 at 5 GHz). 2.4 GHz, hands off 92-99.7 % at 15.7-27.7 dB C/N; touching
+  69-91 %, C/N down by 1-18 dB (median ~11), LEVEL raising the gain 3-15
+  rows. 5 GHz where the hands-off window was clean (5180, 5333, 5480, 5550,
+  5658, 5945: 92-99 % at 9-24 dB): touching 6-45 %, C/N down 4-16 dB. At
+  5250, 5400, 5620, 5740, 5800, 5865 and 5905 the hands-off window itself
+  failed (0-74 %, several with no carrier measured) and the later touch
+  window sometimes did better, so those points measure settling after a
+  2.4 -> 5 GHz or long retune, or a weak HackRF output, not the finger; 5400
+  is 80 MHz from the nearest Wi-Fi centre. Not repeated.
 
 Not characterised at 2.4 GHz: the gain table (`GAIN_TABLE_HW` is checked for
 5 GHz only; the 2.4 GHz table tops at G81 and its rows are the generator's
