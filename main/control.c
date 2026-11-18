@@ -300,8 +300,38 @@ static bool search_tune(search_ctx_t *x, uint16_t mhz)
     return true;
 }
 
+/* False finds (board 2026-11-18, 2.4 GHz, no VTX): the scan's detector
+ * confirmed "video" at 2403/2406 MHz every ~9 s while the control loop never
+ * saw video there, so AUTOSCAN looped on it. A frequency the scan found but
+ * the control loop did not confirm within AUTO_SCAN_LOSS_US is skipped for
+ * 10 minutes (4 slots). */
+#define SCAN_BAN_SLOTS 4
+#define SCAN_BAN_US INT64_C(600000000)
+static struct { uint16_t mhz; int64_t until_us; } s_scan_ban[SCAN_BAN_SLOTS];
+static uint16_t s_scan_found_mhz;
+static int64_t s_scan_found_us;
+
+static bool scan_banned(uint16_t mhz)
+{
+    const int64_t now = esp_timer_get_time();
+    for (unsigned k = 0; k < SCAN_BAN_SLOTS; ++k)
+        if (s_scan_ban[k].until_us > now && abs((int)s_scan_ban[k].mhz - (int)mhz) <= SEARCH_SNAP_MHZ) return true;
+    return false;
+}
+
+static void scan_ban(uint16_t mhz)
+{
+    unsigned slot = 0;
+    for (unsigned k = 1; k < SCAN_BAN_SLOTS; ++k)
+        if (s_scan_ban[k].until_us < s_scan_ban[slot].until_us) slot = k;
+    s_scan_ban[slot].mhz = mhz;
+    s_scan_ban[slot].until_us = esp_timer_get_time() + SCAN_BAN_US;
+    printf("SCAN ban %u MHz for %u s (found by the scan, no video confirmed)\n", mhz, (unsigned)(SCAN_BAN_US / 1000000));
+}
+
 static bool search_probe(search_ctx_t *x, uint16_t mhz, analog_video_t *v, int *quality)
 {
+    if (mhz != x->home_mhz && scan_banned(mhz)) return false;
     if (!search_tune(x, mhz)) return false;
     *v = channel_confidence(x->scan_gain, x->max_gain, quality);
     return v->confidence >= ANALOG_VIDEO_MIN_CONFIDENCE;
@@ -413,7 +443,7 @@ static void scan_run(bool automatic)
     const bool original_custom = rf_channel_custom();
     const uint16_t original_mhz = rf_frequency_mhz();
     search_ctx_t x = {.scan_gain = 52u, .max_gain = rf_gain_table()->max_index,
-                      .home_mhz = automatic ? rf_frequency_mhz() : 0u};
+                      .home_mhz = automatic && !scan_banned(rf_frequency_mhz()) ? rf_frequency_mhz() : 0u};
 
     /* Phase lists (static: the control stack is reserved and small). */
     static uint16_t known[SEARCH_KNOWN_MAX], edges[96], span[128];
@@ -471,6 +501,7 @@ static void scan_run(bool automatic)
     s_scan_phase_ch = ' ';
     receiver_set_gain(x.max_gain);
     receiver_resume();
+    if (found) { s_scan_found_mhz = rf_frequency_mhz(); s_scan_found_us = esp_timer_get_time(); }
     printf("SCAN result=%s channel=%s freq=%u cycles=%u retunes=%lu retune_us_mean=%lu max=%lu\n",
            found ? "found" : "cancelled", rf_channel()->name, rf_frequency_mhz(), cycle, (unsigned long)x.tunes,
            (unsigned long)(x.tunes ? x.tune_us_sum / x.tunes : 0), (unsigned long)x.tune_us_max);
@@ -858,6 +889,8 @@ static void control_task(void *arg)
             if (s_auto_scan && !s_auto_suspended && ready_us && now_us - since > AUTO_SCAN_LOSS_US &&
                 !s_menu_active && !s_scan_active && !menu_status_active() && !menu_splash_active() &&
                 !receiver_paused() && !phy_busy() && !calibration_in_startup()) {
+                if (s_scan_found_mhz && s_last_video_us < s_scan_found_us) scan_ban(s_scan_found_mhz);
+                s_scan_found_mhz = 0;
                 printf("AUTOSCAN no video for %lld ms on %s %u MHz\n", (now_us - since) / 1000, rf_channel()->name,
                        rf_frequency_mhz());
                 scan_run(true);
