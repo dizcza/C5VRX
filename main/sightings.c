@@ -1,6 +1,7 @@
 /* Signal sightings log and its Wi-Fi upload boot, see sightings.h. */
 #include "sightings.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "receiver.h"
 #include "rf.h"
@@ -62,9 +63,11 @@ static struct {
     uint8_t std;
 } s_cur;
 
+static sight_store_t s_store;   /* one buffer for every NVS read/write (boot heap is tight) */
+
 static void store_write(bool upload)
 {
-    static sight_store_t st;
+#define st s_store
     memset(&st, 0, sizeof(st));
     st.version = SIGHT_VERSION;
     st.count = (uint8_t)s_count;
@@ -78,21 +81,22 @@ static void store_write(bool upload)
     }
     (void)blob_store("sightings", &st, sizeof(st));
 }
+#undef st
 
 static void load_once(void)
 {
     if (s_loaded) return;
     s_loaded = true;
     s_boot_us = esp_timer_get_time();
-    static sight_store_t st;
-    if (!blob_load("sightings", &st, sizeof(st)) || st.version != SIGHT_VERSION || st.count > SIGHT_MAX) return;
+    sight_store_t *const p = &s_store;
+    if (!blob_load("sightings", p, sizeof(*p)) || p->version != SIGHT_VERSION || p->count > SIGHT_MAX) return;
     const int64_t now = esp_timer_get_time();
-    for (unsigned k = 0; k < st.count; ++k) {
-        s_list[k].s = st.e[k];
-        s_list[k].end_us = now - (int64_t)st.e[k].ended_ago_s * 1000000;
+    for (unsigned k = 0; k < p->count; ++k) {
+        s_list[k].s = p->e[k];
+        s_list[k].end_us = now - (int64_t)p->e[k].ended_ago_s * 1000000;
     }
-    s_count = st.count;
-    s_tries = st.tries;
+    s_count = p->count;
+    s_tries = p->tries;
     if (s_count) printf("SIGHTINGS restored %u pending (upload tries %u)\n", s_count, s_tries);
 }
 
@@ -211,31 +215,34 @@ static bool join(const char *ssid, const char *pass)
 
 static bool post(const sight_store_t *st)
 {
-    static char body[3072];
+    enum { BODY = 3072 };
+    char *body = malloc(BODY);   /* upload boot only: plenty of heap there */
+    if (!body) return false;
     uint8_t mac[6] = {0};
     (void)esp_read_mac(mac, ESP_MAC_WIFI_STA);
     const unsigned up = (unsigned)(esp_timer_get_time() / 1000000);
-    int n = snprintf(body, sizeof(body), "{\"device\":\"c5vrx-%02x%02x%02x\",\"fw\":\"%s\",\"tries\":%u,\"sessions\":[",
+    int n = snprintf(body, BODY, "{\"device\":\"c5vrx-%02x%02x%02x\",\"fw\":\"%s\",\"tries\":%u,\"sessions\":[",
                      mac[3], mac[4], mac[5], firmware_id(), st->tries);
-    for (unsigned k = 0; k < st->count && n < (int)sizeof(body) - 160; ++k) {
+    for (unsigned k = 0; k < st->count && n < BODY - 160; ++k) {
         const sight_t *e = &st->e[k];
         char name[7] = {0};
         memcpy(name, e->name, 6);
-        n += snprintf(body + n, sizeof(body) - n,
+        n += snprintf(body + n, BODY - n,
                       "%s{\"mhz\":%u,\"name\":\"%s\",\"duration_s\":%lu,\"ended_ago_s\":%lu,\"cn_x10\":%d,\"std\":\"%s\"}",
                       k ? "," : "", e->mhz, name, (unsigned long)e->duration_s, (unsigned long)(e->ended_ago_s + up),
                       e->cn_x10, e->std == 2 ? "PAL" : e->std == 1 ? "NTSC" : "");
     }
-    n += snprintf(body + n, sizeof(body) - n, "]}");
+    n += snprintf(body + n, BODY - n, "]}");
     esp_http_client_config_t cfg = {.url = ENV_C5_REPORT_URL "/api/sightings", .method = HTTP_METHOD_POST, .timeout_ms = 10000};
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
-    if (!c) return false;
+    if (!c) { free(body); return false; }
     esp_http_client_set_header(c, "Content-Type", "application/json");
     esp_http_client_set_header(c, "Authorization", "Bearer " ENV_C5_REPORT_TOKEN);
     esp_http_client_set_post_field(c, body, n);
     const esp_err_t err = esp_http_client_perform(c);
     const int status = esp_http_client_get_status_code(c);
     esp_http_client_cleanup(c);
+    free(body);
     printf("SIGHTINGS POST %u sessions: %s status=%d\n", st->count, esp_err_to_name(err), status);
     return err == ESP_OK && status == 200;
 }
@@ -245,7 +252,7 @@ void sightings_upload_boot(void)
 {
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) return;   /* rf_start repairs it */
-    static sight_store_t st;
+#define st s_store
     if (!blob_load("sightings", &st, sizeof(st)) || st.version != SIGHT_VERSION || !st.upload) return;
     st.upload = 0;
     st.tries++;
@@ -282,3 +289,4 @@ void sightings_upload_boot(void)
     vTaskDelay(pdMS_TO_TICKS(200));
     esp_restart();
 }
+#undef st
