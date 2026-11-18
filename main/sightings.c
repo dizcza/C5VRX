@@ -163,7 +163,9 @@ void sightings_poll(void)
     int64_t quiet_from = s_last_end_us > s_boot_us ? s_last_end_us : s_boot_us;
     for (unsigned k = 0; k < s_count; ++k)
         if (s_list[k].end_us > quiet_from) quiet_from = s_list[k].end_us;
-    if (now - quiet_from < SIGHT_QUIET_US + (int64_t)s_tries * SIGHT_RETRY_US) return;
+    /* console J (testing): 20 s instead of 3 minutes */
+    const int64_t quiet = s_bench_record ? INT64_C(20000000) : SIGHT_QUIET_US;
+    if (now - quiet_from < quiet + (int64_t)s_tries * SIGHT_RETRY_US) return;
     if (s_menu_active || menu_status_active()) return;
     printf("SIGHTINGS upload: %u pending, restarting into the Wi-Fi upload boot\n", s_count);
     store_write(true);
@@ -175,7 +177,7 @@ void sightings_poll(void)
 void sightings_bench_toggle(void)
 {
     s_bench_record = !s_bench_record;
-    printf("SIGHTINGS bench_record=%u (1: record and upload even with a USB host attached; not saved)\n", s_bench_record);
+    printf("SIGHTINGS bench_record=%u (1: record and upload even with a USB host attached, upload 20 s after the last video; not saved)\n", s_bench_record);
 }
 
 void sightings_print(void)
